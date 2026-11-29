@@ -1,4 +1,4 @@
-<!--20261126-->
+<!--20261130-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 
@@ -1340,6 +1340,7 @@
         SIM_KEY_MAP['enter'] = 13;
         SIM_KEY_MAP['~'] = 192;
         SIM_KEY_MAP['['] = 219;
+        SIM_KEY_MAP['\\'] = 220; // 反斜杠键：折叠/展开所有配置组
         SIM_KEY_MAP[']'] = 221;
 
         // 模拟按键函数
@@ -5833,6 +5834,27 @@
             };
         }
 
+        // keyCode 220（\ 反斜杠键）：一键折叠/展开所有配置组（.group-container）
+        function toggleAllGroupContainers() {
+            const containers = Array.prototype.slice.call(document.querySelectorAll('.group-container'));
+            if (!containers.length) return;
+            // 只要还有一个组是展开的（.collapsible 没有 collapsed），就全部折叠；否则全部展开
+            const anyOpen = containers.some(function (c) {
+                const content = c.querySelector('.collapsible');
+                return content && !content.classList.contains('collapsed');
+            });
+            containers.forEach(function (c) {
+                const header = c.querySelector('.group-header');
+                const content = c.querySelector('.collapsible');
+                const arrow = c.querySelector('.arrow');
+                // 展开态：content 无 collapsed、arrow 有 collapsed（▼）；折叠态相反
+                if (content) content.classList.toggle('collapsed', anyOpen);
+                if (header) header.classList.toggle('collapsed', anyOpen);
+                if (arrow) arrow.classList.toggle('collapsed', !anyOpen);
+            });
+            if (typeof debouncedAdjustTableHeader === 'function') debouncedAdjustTableHeader();
+        }
+
         // 添加键盘快捷键来打开快速导航（例如 Ctrl+G）
         document.addEventListener('keydown', function (e) {
             // 如果正在搜索框中输入，不触发快捷键
@@ -5844,6 +5866,13 @@
                     e.preventDefault();
                 }
                 return; // 其他快捷键在搜索时不触发
+            }
+
+            // keyCode 220（\）：一键折叠/展开所有配置组
+            if (e.keyCode === 220 || e.code === 'Backslash') {
+                e.preventDefault();
+                toggleAllGroupContainers();
+                return;
             }
 
             // 打开快速导航
