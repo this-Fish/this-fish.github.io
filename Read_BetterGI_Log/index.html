@@ -1,4 +1,4 @@
-<!--20261211-->
+<!--20261211-2-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 
@@ -3125,6 +3125,47 @@
                         group.dashRoles = sortedDash.length > 0 ? [sortedDash[0][0]] : [];
                     }
 
+                    // 游戏已退出：视为当前配置组的「强制结束」
+                    // （崩溃/关游戏时 BGI 不会补发 → 脚本执行结束 / 配置组 执行结束）
+                    // 注意：多开时别的实例游戏退出也会打这一行，所以要比对会话标签
+                    if (line.includes('游戏已退出，BetterGI 自动停止截图器')) {
+                        const exitTime = parseTime(prevLine, fileDate);
+                        const exitTag = getSessionTag(prevLine);
+
+                        const activeGroupsList = Array.from(parsingContext.activeGroups.values());
+                        if (activeGroupsList.length > 0) {
+                            const currentActiveGroup = activeGroupsList[activeGroupsList.length - 1];
+
+                            // 会话标签对不上 → 是别的游戏实例退出，不是这个组
+                            if (!exitTag || !currentActiveGroup.sessionTag || exitTag === currentActiveGroup.sessionTag) {
+                                // 只收尾「這個組」尚未結束的任務
+                                currentActiveGroup.tasks.forEach(task => {
+                                    if (!task.endTime) {
+                                        task.endTime = exitTime;
+                                    }
+                                    if (parsingContext.activeTasks.has(task.name)) {
+                                        parsingContext.activeTasks.delete(task.name);
+                                    }
+                                });
+
+                                finalizeGroup(currentActiveGroup, exitTime);
+                                parsingContext.allGroups.push(currentActiveGroup);
+                                parsingContext.activeGroups.delete(currentActiveGroup.name);
+
+                                // 重置全局角色计数
+                                survivalWeights.clear();
+                                walkWeights.clear();
+                                lastSwitchedRole = null;
+                                pendingSurvivalAction = false;
+                                nahidaCollect = false;
+                                kazuhaCollect = false;
+
+                                currentGroup = Array.from(parsingContext.activeGroups.values()).pop() || null;
+                                currentTask = null;
+                            }
+                        }
+                    }
+
                     // 解析配置组
                     let match = line.match(/配置组 "(.+?)" 加载完成/);
                     if (match) {
@@ -3153,6 +3194,7 @@
                             dashRoles: [],
                             hasRotationTargeting: false,
                             hasBeamPickup: false,
+                            sessionTag: getSessionTag(prevLine), // 記住是哪個遊戲實例在跑
                         };
                         group.lastActive = parseTime(prevLine, fileDate);
                         parsingContext.activeGroups.set(groupName, group);
@@ -4280,7 +4322,7 @@
                                 }
                             }
 
-                            
+
 
                             // LCB版
                             // 900. 网络恢复中...
@@ -4566,6 +4608,13 @@
         }
 
         // 时间解析辅助函数
+        // 取日誌行的會話標籤（Primary:S1:P33392 這種），用於多開時分辨是哪個遊戲實例
+        function getSessionTag(line) {
+            if (!line) return null;
+            const m = line.match(/\[((?:Primary|ChildSession):S\d+:P\d+)/);
+            return m ? m[1] : null;
+        }
+
         function parseTime(line, fileDate) {
             const timeMatch = line?.match(/\[(\d{2}):(\d{2}):(\d{2})\.\d+\]/);
             if (!timeMatch) return null;
@@ -6623,7 +6672,7 @@
                 return;
             }
             if (input == "/6") { input = "游医, 幸运儿, 冒险家" }
-            
+
             // 支持英文逗号、中文逗号、顿号、空格作为分隔符
             const itemsToCount = input.split(/[，,、\s]+/)
                 .map(item => item.trim())
