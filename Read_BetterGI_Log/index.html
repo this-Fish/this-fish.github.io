@@ -1,4 +1,4 @@
-<!--20261204-->
+<!--20261211-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 
@@ -1314,7 +1314,8 @@
             "进入钓鱼模式失败",
             '加入黑名单：',
             '钓鱼任务超时',
-            '有商品未能购买'
+            '有商品未能购买',
+            '系统内存不足，运行异常退出'
         ];
 
         // 黑名單关键字
@@ -4257,6 +4258,19 @@
                             // 47. 没有购买任何商品(自动购买商品)
                             if (line.includes('商品本次未能购买')) {
                                 const message = '有商品未能购买';
+                                const type = 'abnormal-alert';
+                                if (currentTask.specialAlerts.has(message)) {
+                                    const existing = currentTask.specialAlerts.get(message);
+                                    existing.count++;
+                                } else {
+                                    currentTask.specialAlerts.set(message, { type: type, count: 1 });
+                                }
+                            }
+
+                            // 48. 內存不足
+                            // OpenCvSharp.OpenCVException: Failed to allocate 16612808 bytes
+                            if (line.match(/OpenCvSharp.OpenCVException: Failed to allocate \d+ bytes/)) {
+                                const message = '系统内存不足，运行异常退出';
                                 const type = 'abnormal-alert';
                                 if (currentTask.specialAlerts.has(message)) {
                                     const existing = currentTask.specialAlerts.get(message);
